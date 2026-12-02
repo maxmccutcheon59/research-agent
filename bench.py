@@ -174,6 +174,28 @@ class Bench:
                 return r
         return r
 
+    def import_logs(self, script: Path, log_dir: Path, stop: int, min_step: int = 2700) -> list[int]:
+        """Use published logs of this exact script as free, already-finished runs (keyed by seed).
+
+        Only valid if this setup reproduces those logs (check one seed first); runs are marked source=published."""
+        h = sha(script.read_text())
+        seeds = []
+        for f in sorted(log_dir.glob("*seed*_*.txt")):
+            m = re.search(r"seed(\d+)_", f.name)
+            if not m:
+                continue
+            curve = {k: v for k, v in parse_log(f).items() if k <= stop}
+            if not curve or max(curve) < min_step:
+                continue
+            seed = int(m.group(1))
+            r = {"hash": h, "seed": seed, "stop": stop, "script": script.name, "ok": True, "attempt": 0,
+                 "log": str(f), "curve": {str(k): v for k, v in curve.items()}, "error": None, "gpu_seconds": 0.0,
+                 "source": "published"}
+            with self.lock:
+                self.cache[(h, seed, stop)] = r
+            seeds.append(seed)
+        return seeds
+
     def run(self, script: Path, seeds: list[int], stop: int) -> list[dict]:
         with ThreadPoolExecutor(max_workers=len(self.slots)) as tp:
             return list(tp.map(lambda s: self._run_one(script, s, stop), seeds))

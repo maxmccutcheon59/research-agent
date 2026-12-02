@@ -26,7 +26,7 @@ Modal's Starter plan includes about $30/month of free compute. One H100 runs a r
 (about $6-8), so the free credits cover a reproduction plus a few screens each month.
 ```bash
 cd ~/code/eidran/speedrun
-pip install modal anthropic
+pip install modal anthropic matplotlib
 modal setup                                   # sign in once in the browser (you do this)
 modal deploy modal_app.py                     # one-time image build: torch + 20 FineWeb shards
 modal run modal_app.py --script record46.py --seed 0 --stop 2800   # reproduce #46, prints the step 2600+ losses
@@ -58,6 +58,12 @@ session that stops (budget, crash, Ctrl-C) resumes where it left off when you ru
    ```
    (On H100s: `--gpus-per-run 1 --price 2.0 --hours-per-run 1`.)
 6. Stop the pod when the session ends. Billing runs while it is on.
+
+## Publishing results as they land
+By default (`--publish local`) the agent adds a `PREREGISTRATION.md` row for every new idea before it runs,
+fills in each measured result, saves a chart to `results/`, and makes a local git commit for each step.
+Add `--publish push` to also push every commit to GitHub, so the public repo shows each prediction before its
+result. `--publish off` disables all of it.
 
 ## How the agent is kept honest
 - Crashed runs (OOM, NCCL, preemption) are retried once and never cached as results; a confirmation with a

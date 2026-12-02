@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 
 from bench import Bench, avg_crossing, check_rules, formal_step, paired, pairwise_vs, sha
+from publish import Publisher
 
 HERE = Path(__file__).resolve().parent
 RECORD = {"step": 2690, "n": 8, "mean": 3.278329}  # record #46 (A40, n=8), from its README
@@ -177,6 +178,12 @@ def main():
                     help="local: torchrun on this machine's GPUs; modal: each run on a Modal cloud H100 (deploy modal_app.py first)")
     ap.add_argument("--parallel", type=int, default=2, help="concurrent runs with --backend modal")
     ap.add_argument("--fresh", action="store_true", help="ignore candidates saved by an earlier session")
+    ap.add_argument("--publish", choices=["off", "local", "push"], default="local",
+                    help="update PREREGISTRATION.md + charts and git-commit each result (push: also git push to the public repo)")
+    ap.add_argument("--baseline-logs", type=Path, default=None,
+                    help="folder of published per-seed logs of the baseline script, used as free baseline runs "
+                         "(e.g. baseline_logs/record46). Only use after a reproduction run matches them.")
+    ap.add_argument("--publish-dir", type=Path, default=HERE, help="repo whose PREREGISTRATION.md is updated")
     args = ap.parse_args()
 
     if args.mock:
@@ -217,11 +224,17 @@ def main():
     base_path = cand_dir / "baseline.py"
     base_path.write_text(baseline_code)
     scripts = {"baseline": base_path}
+    imported = bench.import_logs(base_path, args.baseline_logs, args.stop) if args.baseline_logs else []
+    if args.baseline_logs:
+        print(f"Baseline seeds from published logs (free): {imported}", flush=True)
     calib = []  # (name, predicted, measured)
     screened = {}
     hypotheses = {}
 
-    def create_candidate(name, base_name, edits, hypothesis, predicted):
+    pub = Publisher(args.publish_dir, enabled=(args.publish != "off" and (not args.mock or args.publish_dir != HERE)),
+                    push=args.publish == "push")
+
+    def create_candidate(name, base_name, edits, hypothesis, predicted, preset=False):
         """Validate and write a candidate. Returns (name or None, message)."""
         base = scripts.get(base_name)
         cname = "".join(ch for ch in name if ch.isalnum() or ch in "-_")[:48]
@@ -257,6 +270,8 @@ def main():
         calib.append({"name": cname, "predicted": predicted, "measured": None})
         (cand_dir / f"{cname}.json").write_text(json.dumps({"base": base_name, "hypothesis": hypothesis, "predicted": predicted}))
         note("candidate", name=cname, base=base_name, hypothesis=hypothesis, predicted=predicted, diff="\n".join(diff)[:20000])
+        if not preset:
+            pub.register(cname, hypothesis, predicted)
         return cname, f"Created {cname} (+{added}/-{removed} lines vs {base_name}). Compiles; passes static rule checks."
 
     # Resume: candidates written by an earlier session (e.g. before a crash) are reused, and their cached runs too.
@@ -277,7 +292,7 @@ def main():
             if pr["name"] in scripts:
                 preset_lines.append(f"- {pr['name']} (resumed): {pr['hypothesis']}")
                 continue
-            made, msg = create_candidate(pr["name"], pr.get("base", "baseline"), pr["edits"], pr["hypothesis"], pr["predicted_steps_saved"])
+            made, msg = create_candidate(pr["name"], pr.get("base", "baseline"), pr["edits"], pr["hypothesis"], pr["predicted_steps_saved"], preset=True)
             preset_lines.append(f"- {pr['name']}: {pr['hypothesis']}" if made else f"- {pr['name']} NOT built: {msg}")
     resumed = [n for n in scripts if n != "baseline" and n not in preset_names]
 
@@ -291,6 +306,8 @@ def main():
         f"Every run stops at step {args.stop}. {len(bench.slots)} runs can go in parallel. {budget_line()} "
         "Start by reading the baseline's optimizer and schedule code, then plan your first experiments."
         + (f"\n\nPre-built candidates (already validated; screen them directly or build on them):\n" + "\n".join(preset_lines) if preset_lines else "")
+        + (f"\n\nBaseline runs for seeds {imported} are already available from the record's published logs at no cost, "
+           "so screen with seeds from that list." if imported else "")
         + (f"\n\nCandidates from an earlier session (their finished runs are cached): {', '.join(resumed)}" if resumed else "")
         + (f"\n\nPrior-art review of all 46 records, ordered by expected value per GPU dollar (priors are guesses to test):\n{(HERE / 'ideas.md').read_text()}"
            if (HERE / "ideas.md").exists() and not args.mock else ""))}]
@@ -352,6 +369,11 @@ def main():
                             text = (f"Screen of {cname} vs baseline, same seeds {seeds} (candidate minus baseline; negative diff = better):\n"
                                     f"{fmt_screen(p)}\nYour calibration so far: {cal_txt}\n{budget_line()}")
                             print(f"[screen] {cname}: {fmt_screen(p).splitlines()[-1].strip()}", flush=True)
+                            cc = [{int(k): v for k, v in r["curve"].items()} for r in cand_runs]
+                            bc = [{int(k): v for k, v in r["curve"].items()} for r in base_runs]
+                            status = pub.screened(cname, seeds, p, cc, bc)
+                            if status:
+                                print(f"[publish] {cname} {status}", flush=True)
                         note("screen", name=cname, seeds=seeds, result=text)
                 elif name == "confirm":
                     cname, n = inp["name"], int(inp.get("n") or 8)
@@ -385,6 +407,10 @@ def main():
                         print(f"[confirm] {text}", flush=True)
                         note("confirm", name=cname, n=n, formal=f, avg_cross=ac, failed=failed, result=text)
                         confirmed[cname] = {"formal": f, "failed": failed}
+                        pw = pairwise_vs(RECORD, f["mean"], f["step"], f["n"]) if f.get("step") else None
+                        status = pub.confirmed(cname, n, f, pw, failed)
+                        if status:
+                            print(f"[publish] confirmation {status}", flush=True)
                 elif name == "submit":
                     final = inp
                     note("submit", **inp)
