@@ -33,14 +33,14 @@ cat <<EOF
 
 Ready: $NGPU x $GPU_NAME, $((NGPU / GPR)) parallel run(s) at $GPR GPU(s) each.
 
-1) Optional smoke test (reproduces record #46, seed 0; read val_ema_loss at step 2690, expect ~3.278):
-   cd $NANOGPT_DIR && STOP_STEP=2800 torchrun --standalone --nproc_per_node=$GPR $AGENT_DIR/record46.py --seed 0
+1) Smoke test (reproduces PR #377, seed 0; read val_ema_loss at step 2580, its log says 3.27828):
+   cd $NANOGPT_DIR && STOP_STEP=2620 torchrun --standalone --nproc_per_node=$GPR $AGENT_DIR/record377.py --seed 0
 
 2) Start the agent (set PRICE to the pod's \$/GPU-hour and BUDGET to your cap):
    tmux new -s agent
    cd $AGENT_DIR && read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
    git config user.name "Your Name" && git config user.email "you@example.com"
-   python agent.py --repo $NANOGPT_DIR --gpus-per-run $GPR --price PRICE --hours-per-run 3 --budget BUDGET --publish local
+   python agent.py --repo $NANOGPT_DIR --gpus-per-run $GPR --price PRICE --hours-per-run 2.5 --budget BUDGET --publish local
 
    Detach with Ctrl-b then d; reattach with: tmux attach -t agent
    Results stay in $AGENT_DIR (PREREGISTRATION.md, results/, runs/). Before stopping the pod, push or copy them off.

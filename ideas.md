@@ -1,4 +1,22 @@
-# Track 3 idea list (prior-art review of records #1-#46, Dec 2, 2026)
+# Track 3 idea list
+
+## Update, Dec 2 2026: the frontier is PR #377 (2580 steps, n=16, pending)
+The best public result is PR #377 (open, not yet merged): PR #341's Bi-Maxwell + KFAC trainer plus an
+anchor-extrapolated gradient and an fp32 master embedding, passing at 2580 with a thin margin (0.004125 vs 0.004).
+It is now the default baseline. What carries over from the #46 review below:
+
+1. **Schedule alignment still applies.** #377 is scored at 2580, but its LR cooldown ends at 2840
+   (`PHASE_ADVANCE = 60` from step 1400), its Muon momentum cooldown runs 2640-2840, and its output-KFAC ends at
+   2640. Raising `PHASE_ADVANCE` moves both cooldowns earlier, but also makes the step-1400 LR drop bigger
+   (5% now, 10% at 120, 14% at 180, 19% at 240). A smoother version (spreading the advance over steps
+   1400-1800) is a natural follow-up if a larger advance helps but the jump hurts.
+2. **The anchor gradient is new and unswept** (gamma 0.45, start 2100, ramp 100). Small sweeps are cheap priors.
+3. **Readout blends were hand-set per group** (0.80 / 0.55 / 1.00 / 0.50, tau 100). Re-tune after any retiming.
+4. **The fp32 master trick** fixed bf16 round-away for the embedding; other bf16 tensors with large |w| late in
+   training (e.g. the output head) may have the same problem. Check magnitudes before trying.
+5. Its margin is thin, so a real but small gain (10-20 steps) is enough to move the frontier.
+
+## Prior-art review of records #1-#46 (Dec 2, 2026)
 
 Ordered by expected value per GPU dollar. Each entry: the change, the mechanism, why it's untested or
 under-tested, and a rough prior. Priors are guesses to be checked by paired screens; 100 steps ~ 0.0045 loss.

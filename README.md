@@ -3,10 +3,11 @@
 **An AI agent that does optimization research end to end: it reads a training script, forms hypotheses,
 edits the code, runs controlled experiments, and judges its own results with the benchmark's statistics.**
 
-> **Status: live campaign.** The agent is going after record #46 on the
-> [modded-nanogpt optimization track](https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_3_optimization)
-> (3.28 validation loss in 2690 steps). Its first experiments and their predicted effects are
-> [pre-registered](PREREGISTRATION.md) before any of them has run; results, including failures, are added as they come in.
+> **Status: live campaign.** The agent is going after the best public result on the
+> [modded-nanogpt optimization track](https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_3_optimization):
+> PR #377, 3.28 validation loss in **2580 steps** (pending), ahead of the accepted record #46 (2690 steps). Its
+> experiments and predicted effects are [pre-registered](PREREGISTRATION.md) before they run; results, including
+> failures, are added as they come in.
 
 ## Why this matters
 Getting a model to the same quality in fewer steps is the core problem of AI research: every lab spends most
@@ -60,8 +61,8 @@ See [PREREGISTRATION.md](PREREGISTRATION.md) for the live table.
   title  = {Eidran Research Agent},
   author = {McCutcheon, Max},
   year   = {2026},
-  url    = {[repo URL]}
+  url    = {https://github.com/maxmccutcheon59/research-agent}
 }
 ```
 
-License: MIT. `record46.py` is record #46's training script from [modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt) (MIT), included unchanged as the baseline.
+License: MIT. `record46.py` (record #46) and `record377.py` (PR #377, by jn2clark) are training scripts from [modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt) (MIT), included unchanged as baselines, with their published per-seed logs in `baseline_logs/`.

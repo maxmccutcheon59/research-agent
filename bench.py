@@ -26,7 +26,8 @@ from pathlib import Path
 
 TARGET = 3.28
 SIG = 0.004  # required (3.28 - mean) * sqrt(n)
-LOSS_PER_100_STEPS = 0.0045  # README's conversion between loss and step count near the target
+LOSS_PER_100_STEPS = 0.0045  # README's conversion, used by the track's pairwise test (a rule, kept as is)
+SCREEN_LOSS_PER_100 = 0.0055  # measured slope of the late curves (#46 and PR #377 logs), used to estimate steps saved
 LINE = re.compile(r"step:(\d+)/\d+ val_loss:([\d.]+)(?:.*?val_ema_loss:([\d.]+))?")
 
 # Lines a candidate may not change: data, batch size, validation set and model shape.
@@ -174,14 +175,15 @@ class Bench:
                 return r
         return r
 
-    def import_logs(self, script: Path, log_dir: Path, stop: int, min_step: int = 2700) -> list[int]:
+    def import_logs(self, script: Path, log_dir: Path, stop: int, min_step: int | None = None) -> list[int]:
         """Use published logs of this exact script as free, already-finished runs (keyed by seed).
 
         Only valid if this setup reproduces those logs (check one seed first); runs are marked source=published."""
         h = sha(script.read_text())
+        min_step = min(stop, 2700) if min_step is None else min_step
         seeds = []
-        for f in sorted(log_dir.glob("*seed*_*.txt")):
-            m = re.search(r"seed(\d+)_", f.name)
+        for f in sorted(log_dir.glob("*seed*.txt")):
+            m = re.search(r"seed(\d+)[_.]", f.name)
             if not m:
                 continue
             curve = {k: v for k, v in parse_log(f).items() if k <= stop}
@@ -248,8 +250,8 @@ def paired(cand: list[dict], base: list[dict], steps: list[int]) -> dict:
         sd = math.sqrt(sum((x - m) ** 2 for x in d) / (len(d) - 1)) if len(d) > 1 else float("nan")
         se = sd / math.sqrt(len(d)) if len(d) > 1 else float("nan")
         out[s] = {"n": len(d), "mean_diff": round(m, 6), "se": round(se, 6) if se == se else None,
-                  "steps_saved": round(-m / LOSS_PER_100_STEPS * 100, 1),
-                  "steps_saved_se": round(se / LOSS_PER_100_STEPS * 100, 1) if se == se else None}
+                  "steps_saved": round(-m / SCREEN_LOSS_PER_100 * 100, 1),
+                  "steps_saved_se": round(se / SCREEN_LOSS_PER_100 * 100, 1) if se == se else None}
     return out
 
 

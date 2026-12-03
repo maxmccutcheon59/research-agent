@@ -16,8 +16,9 @@ from pathlib import Path
 
 
 class Publisher:
-    def __init__(self, repo: Path, enabled: bool = True, push: bool = False):
+    def __init__(self, repo: Path, enabled: bool = True, push: bool = False, score_step: int = 2580, label: str = "baseline"):
         self.repo, self.enabled, self.push = repo, enabled, push
+        self.score_step, self.label = score_step, label
         self.prereg = repo / "PREREGISTRATION.md"
         self.is_git = (repo / ".git").exists()
 
@@ -69,7 +70,7 @@ class Publisher:
             return ""
         near = {k: v for k, v in paired.items() if k >= 2500}
         best_step = max(near, key=lambda k: near[k]["steps_saved"], default=None) if near else None
-        at = 2690 if 2690 in paired else best_step
+        at = self.score_step if self.score_step in paired else best_step
         if at is None:
             return ""
         v = paired[at]
@@ -92,7 +93,7 @@ class Publisher:
         text = self.prereg.read_text()
         if "## Confirmations" not in text:
             text += ("\n## Confirmations\n\n8+ fresh seeds, the track's formal test. Every run is listed; none dropped.\n\n"
-                     "| Candidate | Seeds | Formal 3.28 step | Mean at that step | Pairwise vs #46 | Valid |\n|---|---|---|---|---|---|\n")
+                     "| Candidate | Seeds | Formal 3.28 step | Mean at that step | Pairwise vs target | Valid |\n|---|---|---|---|---|---|\n")
         valid = "no: failed seeds " + ", ".join(map(str, failed)) if failed else ("yes" if formal.get("step") else "did not reach 3.28")
         pw = f"{pairwise:.4f}" if pairwise is not None else "-"
         text = text.rstrip("\n") + f"\n| `{name}` | {n} | {formal.get('step') or '-'} | {formal.get('mean') or '-'} | {pw} | {valid} |\n"
@@ -107,20 +108,20 @@ class Publisher:
         except ImportError:
             return None
         steps = sorted(set.intersection(*[set(c) for c in cand + base]))
-        steps = [s for s in steps if s >= 2400]
+        steps = [s for s in steps if s >= self.score_step - 300]
         if not steps:
             return None
         mean = lambda cs, s: sum(c[s] for c in cs) / len(cs)
         out = self.repo / "results" / f"{name}.png"
         out.parent.mkdir(exist_ok=True)
         fig, ax = plt.subplots(figsize=(7, 4), dpi=150)
-        ax.plot(steps, [mean(base, s) for s in steps], color="#888888", label="record #46 (same seeds)")
+        ax.plot(steps, [mean(base, s) for s in steps], color="#888888", label=f"{self.label} (same seeds)")
         ax.plot(steps, [mean(cand, s) for s in steps], color="#1f6feb", label=name)
         ax.axhline(3.28, color="#d1242f", lw=0.8, ls="--", label="target 3.28")
-        ax.axvline(2690, color="#999999", lw=0.8, ls=":")
+        ax.axvline(self.score_step, color="#999999", lw=0.8, ls=":")
         ax.set_xlabel("step")
         ax.set_ylabel("validation loss (scored readout)")
-        ax.set_title(f"{name} vs record #46, mean of {len(cand)} seeds")
+        ax.set_title(f"{name} vs {self.label}, mean of {len(cand)} seeds")
         ax.legend(frameon=False, fontsize=8)
         fig.tight_layout()
         fig.savefig(out)

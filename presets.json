@@ -1,5 +1,57 @@
 [
  {
+  "name": "r377_adv120",
+  "edits": [
+   {
+    "old": "PHASE_ADVANCE = 60",
+    "new": "PHASE_ADVANCE = 120  # retimed toward the scoring step (was 60)"
+   }
+  ],
+  "predicted_steps_saved": 10,
+  "hypothesis": "PR #377 is scored at 2580, but its LR cooldown ends at 2840 and its Muon momentum cooldown runs 2640-2840, all after scoring. PHASE_ADVANCE 60->120 (applied from step 1400) ends both 60 steps earlier (2780; momentum cooldown 2580-2780), moving more of the annealing gain before the scoring step. PR #341 took the first 60 steps of this retiming. Side effect: at step 1400 the Muon LR steps down about 9% at once (about 5% in #377).",
+  "base": "baseline",
+  "for": "record377.py"
+ },
+ {
+  "name": "r377_adv180",
+  "edits": [
+   {
+    "old": "PHASE_ADVANCE = 60",
+    "new": "PHASE_ADVANCE = 180  # retimed toward the scoring step (was 60)"
+   }
+  ],
+  "predicted_steps_saved": 15,
+  "hypothesis": "Same mechanism as r377_adv120, further: LR end 2720, momentum cooldown 2520-2720. Brackets 120 and 240. Side effect: the step-1400 LR drop grows to about 14%.",
+  "base": "baseline",
+  "for": "record377.py"
+ },
+ {
+  "name": "r377_adv240",
+  "edits": [
+   {
+    "old": "PHASE_ADVANCE = 60",
+    "new": "PHASE_ADVANCE = 240  # retimed toward the scoring step (was 60)"
+   }
+  ],
+  "predicted_steps_saved": 8,
+  "hypothesis": "Same mechanism, aggressive: LR end 2660, momentum cooldown 2460-2660, ending near the scoring step. Risk: annealing too early leaves too little low-LR time; predicted smaller than 180. Side effect: the step-1400 LR drop grows to about 19%, which may itself hurt.",
+  "base": "baseline",
+  "for": "record377.py"
+ },
+ {
+  "name": "r377_gamma060",
+  "edits": [
+   {
+    "old": "ANCHOR_GAMMA = 0.45",
+    "new": "ANCHOR_GAMMA = 0.60  # stronger anchor extrapolation (was 0.45)"
+   }
+  ],
+  "predicted_steps_saved": 5,
+  "hypothesis": "PR #377's anchor-extrapolated gradient (lookahead along w - e) was introduced at 0.45 with no reported sweep. If the lookahead helps by anticipating the readout average's drift, a somewhat larger step should help a little more before it destabilizes. Brackets the author's value from above.",
+  "base": "baseline",
+  "for": "record377.py"
+ },
+ {
   "name": "retime2800",
   "base": "baseline",
   "edits": [
@@ -17,7 +69,8 @@
    }
   ],
   "predicted_steps_saved": 20,
-  "hypothesis": "Record #46 is scored at ~2690 but its LR cooldown ends at 2900, its momentum cooldown runs 2700-2900 (after scoring) and its tail-EMA covers 2400-2900. Ending the LR and momentum cooldowns and the tail-EMA window at 2800 moves the annealing benefit before the scoring step. Moving t_end 2960->2900 was worth ~25 steps before."
+  "hypothesis": "Record #46 is scored at ~2690 but its LR cooldown ends at 2900, its momentum cooldown runs 2700-2900 (after scoring) and its tail-EMA covers 2400-2900. Ending the LR and momentum cooldowns and the tail-EMA window at 2800 moves the annealing benefit before the scoring step. Moving t_end 2960->2900 was worth ~25 steps before.",
+  "for": "record46.py"
  },
  {
   "name": "retime2850",
@@ -37,7 +90,8 @@
    }
   ],
   "predicted_steps_saved": 12,
-  "hypothesis": "Record #46 is scored at ~2690 but its LR cooldown ends at 2900, its momentum cooldown runs 2700-2900 (after scoring) and its tail-EMA covers 2400-2900. Ending the LR and momentum cooldowns and the tail-EMA window at 2850 moves the annealing benefit before the scoring step. Moving t_end 2960->2900 was worth ~25 steps before."
+  "hypothesis": "Record #46 is scored at ~2690 but its LR cooldown ends at 2900, its momentum cooldown runs 2700-2900 (after scoring) and its tail-EMA covers 2400-2900. Ending the LR and momentum cooldowns and the tail-EMA window at 2850 moves the annealing benefit before the scoring step. Moving t_end 2960->2900 was worth ~25 steps before.",
+  "for": "record46.py"
  },
  {
   "name": "retime2750",
@@ -57,7 +111,8 @@
    }
   ],
   "predicted_steps_saved": 10,
-  "hypothesis": "Record #46 is scored at ~2690 but its LR cooldown ends at 2900, its momentum cooldown runs 2700-2900 (after scoring) and its tail-EMA covers 2400-2900. Ending the LR and momentum cooldowns and the tail-EMA window at 2750 moves the annealing benefit before the scoring step. Moving t_end 2960->2900 was worth ~25 steps before."
+  "hypothesis": "Record #46 is scored at ~2690 but its LR cooldown ends at 2900, its momentum cooldown runs 2700-2900 (after scoring) and its tail-EMA covers 2400-2900. Ending the LR and momentum cooldowns and the tail-EMA window at 2750 moves the annealing benefit before the scoring step. Moving t_end 2960->2900 was worth ~25 steps before.",
+  "for": "record46.py"
  },
  {
   "name": "retime2800_lam07",
@@ -81,7 +136,8 @@
    }
   ],
   "predicted_steps_saved": 25,
-  "hypothesis": "retime2800 plus a stronger tail-EMA blend (0.6->0.7): with a shorter cooldown the weights are noisier at the scoring step, so leaning more on the EMA should help. The tail-EMA readout was #46's biggest lever (~42 steps)."
+  "hypothesis": "retime2800 plus a stronger tail-EMA blend (0.6->0.7): with a shorter cooldown the weights are noisier at the scoring step, so leaning more on the EMA should help. The tail-EMA readout was #46's biggest lever (~42 steps).",
+  "for": "record46.py"
  },
  {
   "name": "retime2800_tau100",
@@ -105,7 +161,8 @@
    }
   ],
   "predicted_steps_saved": 18,
-  "hypothesis": "retime2800 with a faster tail-EMA (tau 150->100): the shorter cooldown leaves less time to average, so a shorter memory may track the improving weights better at the scoring step."
+  "hypothesis": "retime2800 with a faster tail-EMA (tau 150->100): the shorter cooldown leaves less time to average, so a shorter memory may track the improving weights better at the scoring step.",
+  "for": "record46.py"
  },
  {
   "name": "retime2800_tau200",
@@ -129,7 +186,8 @@
    }
   ],
   "predicted_steps_saved": 18,
-  "hypothesis": "retime2800 with a slower tail-EMA (tau 150->200): more averaging of late-training noise. Brackets tau100 to find the direction."
+  "hypothesis": "retime2800 with a slower tail-EMA (tau 150->200): more averaging of late-training noise. Brackets tau100 to find the direction.",
+  "for": "record46.py"
  },
  {
   "name": "retime2800_lam05",
@@ -153,6 +211,7 @@
    }
   ],
   "predicted_steps_saved": 15,
-  "hypothesis": "retime2800 with a weaker EMA blend (0.6->0.5): brackets retime2800_lam07 so the screen shows which direction the blend should move after retiming."
+  "hypothesis": "retime2800 with a weaker EMA blend (0.6->0.5): brackets retime2800_lam07 so the screen shows which direction the blend should move after retiming.",
+  "for": "record46.py"
  }
 ]

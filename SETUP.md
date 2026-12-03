@@ -1,15 +1,19 @@
-# Eidran speedrun agent (modded-nanogpt Track 3)
+# Eidran research agent: setup (modded-nanogpt Track 3)
+
+Targets: `--target 377` (default; PR #377, 2580 steps, the best public result, pending) or `--target 46`
+(record #46, 2690 steps, accepted). Each target brings its own baseline script, stop step and pre-built candidates.
+Don't add `--baseline-logs`: our seed-0 reproduction on 1x H100 came in 0.0006 below the published GH200 log (see PREREGISTRATION.md), so baselines are measured on your own hardware.
 
 Goal: an Eidran research agent sets a world record on the
 [modded-nanogpt optimization track](https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_3_optimization):
-reach 3.28 FineWeb validation loss in fewer than **2690 steps** (record #46, n=8), changing only the optimizer,
+reach 3.28 FineWeb validation loss in fewer than **2580 steps** (PR #377, n=16; accepted record #46: 2690), changing only the optimizer,
 its schedules and the initialization. The metric is step count, so any 1/2/4/8 x A100/H100 machine counts
 (record #46 itself was run on 2 x A40). AI-written submissions are explicitly welcome under the track's rules.
 
 ## Files
 - `agent.py` the research loop (Claude plans; the harness runs, judges and budgets)
 - `bench.py` runs trials in parallel, caches them, and scores them by the track's own statistics
-- `record46.py` the current record script, the baseline every candidate starts from
+- `record377.py` / `record46.py` the baseline scripts (PR #377, the default; record #46), with published logs in `baseline_logs/`
 - `presets.json` pre-built, pre-validated candidates from the prior-art review (cooldown retiming); the agent starts with them
 - `ideas.md` the prior-art review of records #1-#46, given to the agent as priors
 - `modal_app.py` runs each training job on a Modal cloud H100 (uses Modal's free monthly credits)
@@ -29,7 +33,7 @@ cd ~/code/eidran/speedrun
 pip install modal anthropic matplotlib
 modal setup                                   # sign in once in the browser (you do this)
 modal deploy modal_app.py                     # one-time image build: torch + 20 FineWeb shards
-modal run modal_app.py --script record46.py --seed 0 --stop 2800   # reproduce #46, prints the step 2600+ losses
+modal run --detach modal_app.py --script record377.py --seed 0 --stop 2620   # reproduce PR #377 seed 0
 read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
 python agent.py --backend modal --parallel 2 --price 3.95 --hours-per-run 2 --budget 30
 ```
@@ -48,9 +52,9 @@ session that stops (budget, crash, Ctrl-C) resumes where it left off when you ru
 3. Copy this folder to the pod (from your Mac): `scp -r ~/code/eidran/speedrun root@<pod-ip>:~/speedrun`
 4. Smoke test one baseline run (about 3 h on 2 A40s; confirms the record reproduces on this hardware):
    ```bash
-   cd ~/modded-nanogpt && STOP_STEP=2800 torchrun --standalone --nproc_per_node=2 ~/speedrun/record46.py --seed 0
+   cd ~/modded-nanogpt && STOP_STEP=2620 torchrun --standalone --nproc_per_node=2 ~/research-agent/record377.py --seed 0
    ```
-   The val_ema_loss near step 2690 should sit around 3.278-3.28.
+   val_ema_loss at step 2580 should match PR #377's published seed-0 log, 3.27828, within about 0.0002.
 5. Run the agent (inside `tmux` so it survives a disconnect):
    ```bash
    cd ~/speedrun && read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY

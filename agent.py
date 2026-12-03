@@ -32,13 +32,22 @@ from bench import Bench, avg_crossing, check_rules, formal_step, paired, pairwis
 from publish import Publisher
 
 HERE = Path(__file__).resolve().parent
-RECORD = {"step": 2690, "n": 8, "mean": 3.278329}  # record #46 (A40, n=8), from its README
+# Targets. "accepted" = on the leaderboard; "pending" = an open PR with public logs, not yet merged.
+TARGETS = {
+    "46": {"step": 2690, "n": 8, "mean": 3.278329, "script": "record46.py", "logs": "baseline_logs/record46",
+           "stop": 2800, "label": "record #46 (accepted, 2690 steps, n=8)",
+           "about": "SOAP-Muon on all hidden matrices with a radius pin (per-step Frobenius rescale), radial brake, per-row u/w floor (RowFloor), post-pin cautious weight decay, EMA-Nesterov wrapper, PowerCool LR schedule (t_end 2900), Muon momentum schedule, aux Adam with tuned beta2s, init tweaks, and a tail-EMA eval readout (blend 0.6 toward an EMA over steps 2400-2900). Per its authors, because of the radius pin only directional/shape/readout changes persist; several active parts may be doing nothing."},
+    "377": {"step": 2580, "n": 16, "mean": 3.27896875, "script": "record377.py", "logs": "baseline_logs/record377",
+            "stop": 2620, "label": "PR #377 (pending, 2580 steps, n=16; the best public Track 3 result as of Dec 2026)",
+            "about": "PR #341's trainer (record #46's SOAP-Muon stack plus Bi-Maxwell fast/slow hidden-matrix momentum from step 1000, the LR schedule end moved 2900->2840 from step 1400 via PHASE_ADVANCE=60, and dual-timescale KFAC-style output-projection preconditioning from step 1500 to 2640) plus two late-phase changes: an anchor-extrapolated gradient (from step 2100 the forward-backward runs at w + g*(w - e), e = tail-EMA of the weights from step 2040, g ramping to 0.45 by step 2200) and an fp32 master copy of the token embedding. Readout: tail-EMA tau 100 with per-group blends 0.80 first block / 0.55 other blocks / 1.00 aux / 0.50 output projection. It is scored at 2580, but its LR cooldown ends at 2840, its Muon momentum cooldown runs 2640-2840, and FINAL_TRAIN_STEPS is 2900. Its 16 seeds pass with a very thin margin (0.004125 vs 0.004 required); seed-to-seed spread is about 0.0013."},
+}
+RECORD = dict(TARGETS["377"])
 
 SYSTEM = """You are a world-class optimization researcher running experiments on the modded-nanogpt optimization track (Track 3).
 
 The task: train GPT-2 small (124M) on FineWeb to validation loss 3.28 in as FEW optimizer steps as possible. The dataset, batch size (8*64*1024 tokens), validation set and architecture are fixed, and each step may do only one forward-backward pass. You may change the optimization algorithm, its hyperparameters and schedules, and the model initialization. Third-party optimizer libraries must be copied into the script, never imported.
 
-The current record (#46) is the baseline script: SOAP-Muon on all hidden matrices with a radius pin (per-step Frobenius rescale), radial brake, per-row u/w floor (RowFloor), post-pin cautious weight decay, EMA-Nesterov wrapper, PowerCool LR schedule (t_end 2900), Muon momentum schedule, aux Adam with tuned beta2s, init tweaks, and a tail-EMA eval readout (blend 0.6 toward an EMA over steps 2400-2900). It reaches 3.28 at 2690 steps (n=8). Per its authors, because of the radius pin only directional/shape/readout changes persist; several active parts may be doing nothing. The README says: about 0.0045 val loss is worth 100 steps near the target.
+The baseline script is {label}: {about} It reaches 3.28 at {step} steps (n={n}). The README says: about 0.0045 val loss is worth 100 steps near the target (in these late-training curves it is closer to 0.0055).
 
 Scoring (the track's rules): a result is valid at step S when (3.28 - mean val loss at S) * sqrt(n) >= 0.004 over n non-cherry-picked seeds, with the same stopping step for every seed.
 
@@ -83,10 +92,11 @@ TOOLS = [
 
 
 class ClaudePlanner:
-    def __init__(self, model: str, think: int = 8000):
+    def __init__(self, model: str, think: int = 8000, system: str = SYSTEM):
         import anthropic
         self.anthropic, self.client, self.model, self.think, self.mode = anthropic, anthropic.Anthropic(max_retries=8), model, think, "adaptive"
         self.usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
+        self.system = system
 
     def step(self, messages):
         msgs = [dict(m) for m in messages]
@@ -95,7 +105,7 @@ class ClaudePlanner:
         content[-1]["cache_control"] = {"type": "ephemeral"}
         last["content"] = content
         kw = dict(model=self.model, max_tokens=12000, tools=TOOLS, messages=msgs,
-                  system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}])
+                  system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}])
         if self.think and self.mode == "adaptive":
             kw |= {"max_tokens": 12000 + self.think, "thinking": {"type": "adaptive"}}
         elif self.think and self.mode == "enabled":
@@ -164,13 +174,15 @@ def fmt_screen(p: dict) -> str:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=Path, default=Path.home() / "modded-nanogpt")
-    ap.add_argument("--baseline", type=Path, default=HERE / "record46.py")
+    ap.add_argument("--target", choices=sorted(TARGETS), default="377",
+                    help="which result to beat and start from: 377 (best public, pending) or 46 (accepted record)")
+    ap.add_argument("--baseline", type=Path, default=None, help="override the baseline script")
     ap.add_argument("--model", default=os.environ.get("EIDRAN_MODEL", "claude-opus-5-5"))
     ap.add_argument("--budget", type=float, default=100.0, help="GPU budget in dollars")
     ap.add_argument("--price", type=float, default=2.0, help="dollars per GPU-hour")
     ap.add_argument("--hours-per-run", type=float, default=1.0, help="estimated hours per full run (for budget checks)")
     ap.add_argument("--gpus-per-run", type=int, default=1)
-    ap.add_argument("--stop", type=int, default=2800, help="stop step for every run (same for all seeds)")
+    ap.add_argument("--stop", type=int, default=None, help="stop step for every run (default: the target's)")
     ap.add_argument("--max-turns", type=int, default=200)
     ap.add_argument("--think", type=int, default=8000)
     ap.add_argument("--mock", action="store_true", help="test the plumbing with a fake trainer, no GPU or API")
@@ -185,6 +197,11 @@ def main():
                          "(e.g. baseline_logs/record46). Only use after a reproduction run matches them.")
     ap.add_argument("--publish-dir", type=Path, default=HERE, help="repo whose PREREGISTRATION.md is updated")
     args = ap.parse_args()
+    RECORD.clear()
+    RECORD.update(TARGETS[args.target])
+    args.baseline = args.baseline or HERE / RECORD["script"]
+    args.stop = args.stop or RECORD["stop"]
+    system = SYSTEM.format(**RECORD)
 
     if args.mock:
         args.repo = Path("/tmp/eidran-mock-repo")
@@ -232,7 +249,8 @@ def main():
     hypotheses = {}
 
     pub = Publisher(args.publish_dir, enabled=(args.publish != "off" and (not args.mock or args.publish_dir != HERE)),
-                    push=args.publish == "push")
+                    push=args.publish == "push", score_step=RECORD["step"],
+                    label="#46" if args.target == "46" else f"PR #{args.target}")
 
     def create_candidate(name, base_name, edits, hypothesis, predicted, preset=False):
         """Validate and write a candidate. Returns (name or None, message)."""
@@ -286,8 +304,10 @@ def main():
     # Pre-built candidates from the prior-art review (presets.json), validated like any other candidate.
     preset_lines, preset_names = [], set()
     preset_file = HERE / "presets.json"
-    if preset_file.exists() and not args.mock and baseline_code == (HERE / "record46.py").read_text():
+    if preset_file.exists() and not args.mock:
         for pr in json.loads(preset_file.read_text()):
+            if pr.get("for", "record46.py") != args.baseline.name:
+                continue
             preset_names.add(pr["name"])
             if pr["name"] in scripts:
                 preset_lines.append(f"- {pr['name']} (resumed): {pr['hypothesis']}")
@@ -299,17 +319,17 @@ def main():
     def budget_line():
         return f"Budget: ${bench.spent():.2f} of ${bench.budget:.2f} spent."
 
-    planner = MockPlanner() if args.mock else ClaudePlanner(args.model, args.think)
+    planner = MockPlanner() if args.mock else ClaudePlanner(args.model, args.think, system)
     print(f"Eidran speedrun agent: {len(bench.slots)} parallel slot(s), stop step {args.stop}, {budget_line()}", flush=True)
     messages = [{"role": "user", "content": (
-        f"The record to beat: 3.28 at {RECORD['step']} steps (n={RECORD['n']}, mean {RECORD['mean']}). "
+        f"The result to beat: {RECORD['label']}: 3.28 at {RECORD['step']} steps (n={RECORD['n']}, mean {RECORD['mean']}). "
         f"Every run stops at step {args.stop}. {len(bench.slots)} runs can go in parallel. {budget_line()} "
         "Start by reading the baseline's optimizer and schedule code, then plan your first experiments."
         + (f"\n\nPre-built candidates (already validated; screen them directly or build on them):\n" + "\n".join(preset_lines) if preset_lines else "")
         + (f"\n\nBaseline runs for seeds {imported} are already available from the record's published logs at no cost, "
            "so screen with seeds from that list." if imported else "")
         + (f"\n\nCandidates from an earlier session (their finished runs are cached): {', '.join(resumed)}" if resumed else "")
-        + (f"\n\nPrior-art review of all 46 records, ordered by expected value per GPU dollar (priors are guesses to test):\n{(HERE / 'ideas.md').read_text()}"
+        + (f"\n\nPrior-art review (records #1-#46 plus the pending frontier PR #377), ordered by expected value per GPU dollar (priors are guesses to test):\n{(HERE / 'ideas.md').read_text()}"
            if (HERE / "ideas.md").exists() and not args.mock else ""))}]
     final = None
     confirmed = {}
@@ -398,7 +418,7 @@ def main():
                         if f.get("step") and not failed:
                             pw = pairwise_vs(RECORD, f["mean"], f["step"], f["n"])
                             beats = f["step"] < RECORD["step"]
-                            msg.append(f"Versus record #46 ({RECORD['step']} steps): {'NEW RECORD STEP' if beats else 'not lower'}; "
+                            msg.append(f"Versus {RECORD['label']}: {'NEW BEST STEP' if beats else 'not lower'}; "
                                        f"pairwise statistic {pw:.4f} (>= 0.004 means significantly better).")
                         elif not f.get("step"):
                             msg.append(f"Did not reach the formal threshold by step {args.stop}: {f}")
