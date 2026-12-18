@@ -51,9 +51,8 @@ not change in `PROTECTED`.
 ## Results log
 See [PREREGISTRATION.md](PREREGISTRATION.md) for the live table.
 
-| Date | Change | Steps to 3.28 | n | Status |
-|---|---|---|---|---|
-| _[date]_ | _[change]_ | _[N]_ | 8 | _[merged / pending]_ |
+No new record yet. So far: one reproduction run of PR #377 (seed 0, 1x H100) reached 3.27769 validation loss at step
+2580, against 3.27828 in its published log.
 
 ## Citation
 ```
